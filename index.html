@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The eclipse engine</title>
+<meta name="claude:search" content="An interactive 3D brass machine that predicts solar and lunar eclipses with gear wheels. Turn the crank, jump to a date, pick a meaningful day to find its nearest eclipse, pull wheels out, change their teeth or centre the pins, and compare each prediction with the real eclipse. Brass gears and a silver dial on deep oxblood red. Similar to an orrery, astronomical clock or Antikythera mechanism.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Old+Standard+TT:wght@400;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#3a0d17;--deep:#26070e;--ink:#fbeee6;--soft:#e0bdb4;--brass:#e9bf6a;--blue:#8fb2ff;--line:#7a3341}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}body{background:var(--bg);color:var(--ink);font:17px/1.5 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font:400 clamp(32px,6vw,48px)/1.05 "Old Standard TT",Georgia,serif;margin:0}h2{font-size:clamp(26px,4vw,36px)}
+p{margin:.5em 0;max-width:66ch}a{color:var(--brass)}
+button,input{font:500 16px "Alegreya Sans",system-ui,sans-serif;min-height:44px;border-radius:4px;border:1px solid var(--line);background:var(--deep);color:var(--ink);padding:8px 14px}
+button{cursor:pointer}button.main{background:var(--brass);color:#2a0a10;border-color:var(--brass);font-weight:700}
+button:disabled{opacity:.45;cursor:default}:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{padding:20px max(5vw,16px) 0}header p{color:var(--soft);margin:.35em 0 .7em}.hid{position:absolute;clip-path:inset(50%);width:1px;height:1px}#when{min-width:160px}#hint{color:var(--brass)}
+#app{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);max-width:1240px;margin:auto}
+#stage{position:relative;height:min(82vh,860px)}#stage canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab}
+#wait{position:absolute;inset:0;display:grid;place-items:center;color:var(--soft)}
+#desk{padding:20px max(3vw,16px);display:grid;gap:16px;align-content:center}
+#date{font:400 clamp(30px,5vw,42px)/1.05 "Old Standard TT",Georgia,serif;font-variant-numeric:tabular-nums}
+#says{min-height:9.5em}#says b{font-size:20px}#says p{margin:.15em 0}.soft{color:var(--soft)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}label{color:var(--soft)}
+#part{border-top:1px solid var(--line);padding-top:12px;min-height:11em}#part p{margin:.2em 0 .7em}
+input[type=range]{padding:0;width:100%;accent-color:var(--brass);min-height:32px;border:0;background:none}
+.bar{height:12px;background:var(--deep);border-radius:2px;overflow:hidden}.bar i{display:block;height:100%;background:var(--brass);width:0}
+@media(max-width:800px){#app{grid-template-columns:minmax(0,1fr)}#stage{height:min(66vh,128vw)}#desk{padding-top:8px}}
+</style>
+<header><h1>The eclipse engine</h1><p>Pick a day that matters to you. The brass will wind to it and find the nearest eclipse.</p>
+<form class="row" id="ask"><label for="when" class="hid">A day that matters to you</label><input type="date" id="when" min="1900-01-01" max="2100-12-31"><button class="main" id="go">Wind it there</button><span id="hint" role="status"></span></form></header>
+<main id="app">
+<div id="stage"><div id="wait">Cutting the wheels…</div></div>
+<div id="desk">
+ <div><div id="date">&nbsp;</div><div id="says" aria-live="polite"></div></div>
+ <div class="row"><button id="next">Next eclipse</button><button id="prev">Previous</button><button id="today">Today</button><button id="snd" aria-pressed="false">Sound off</button></div>
+ <div><label for="ex">Pull the layers apart</label><input type="range" id="ex" min="0" max="100" value="0"></div>
+ <div id="part"></div>
+ <div><div id="score"></div><div class="bar"><i id="fill"></i></div></div>
+</div>
+</main>
+<style>
+#why{background:#e9e5e1;color:#2a0a10}#why>div{max-width:1240px;margin:auto;padding:clamp(28px,5vw,64px) max(5vw,16px);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px 48px}
+#why a{color:#86152b}#why .big{font:400 54px/1 "Old Standard TT",Georgia,serif;display:block;color:#86152b}
+</style>
+<section id="why"><div>
+<div><h2>Reading the dial</h2><p>The gold disc is the sun and the small ball is the moon. The sun goes round once a year, the moon about once a month.</p><p>The two blue arcs mark where the sun and moon’s paths cross. If the moon is over blue as it passes the sun, the sun is eclipsed. If it’s over blue exactly opposite the sun, the moon is.</p></div>
+<div><h2>How good is it?</h2><p><span class="big">224 of 224</span>solar eclipses caught from 2001 to 2100, with one false alarm. It also catches 225 of 228 lunar ones. Times are typically about 14 minutes out, and under 45 at worst.</p><p>It doesn’t know where on Earth you’d have to stand to see one.</p></div>
+<div><h2>What is brass and what isn’t</h2><p>What you see is what does the sum. The 23 wheels set the average speeds. Two off-centre pins speed the hands up and slow them down. The blue plate decides what counts as an eclipse, and its slanted ends allow for the moon being nearer or farther away.</p><p>Two things are borrowed. The hands were set using modern astronomy, and the pin sizes and plate were tuned on eclipses from 1600 to 2000. One thing is simplified: the coupling that would keep each gold arm turning steadily isn’t drawn.</p></div>
+<div><h2>Where it comes from</h2><p>Greek makers built a geared eclipse predictor, the Antikythera mechanism, about two thousand years ago. This is a new design, not a copy.</p><p>The real dates come from the Astronomy Engine library. Its totals for this century match <a href="https://eclipse.gsfc.nasa.gov/SEcat5/SE2001-2100.html">NASA’s catalogue</a>. Created with Claude.</p></div>
+</div></section>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>const REAL="ST-52382706 LP-52360352 SA-52126840 LP-52106494 LP-51892889 ST-51872066 LP-51638205 SA-51617072 SP-51403555 LT-51383107 SP-51361286 LT-51127557 SP-51107280 SA-50893105 LP-50873027 ST-50639480 LP-50617243 LP-50404858 SA-50383099 LP-50362528 ST-50128756 LP-50107345 LP-49894140 SA-49873368 LP-49640179 ST-49618013 LT-49383613 SP-49363457 SP-49150006 LT-49129860 SP-49107527 ST-48895554 LP-48873502 SA-48640116 LP-48619178 ST-48384855 LP-48363759 LP-48150594 SA-48130290 LP-48108386 LP-47896685 ST-47874256 LT-47640151 ST-47620122 LT-47386266 SP-47364015 ST-47151738 LT-47130146 SP-46897072 LT-46875579 ST-46640973 LP-46620364 SA-46387187 LP-46364903 LP-46152826 ST-46130426 LP-45897135 ST-45876864 LT-45642243 SP-45620307 SP-45408428 LT-45387312 SP-45366195 SA-45153347 LP-45131507 ST-44897726 LP-44877485 LP-44663462 SA-44643327 LP-44620901 LP-44409576 SA-44387348 LP-44367273 LP-44153481 ST-44132880 LP-43898834 SA-43877394 SP-43664594 LT-43643776 SP-43622192 SP-43410164 LT-43388061 SP-43367598 SA-43154073 LT-43133894 ST-42899873 LP-42877532 SA-42643958 LP-42623574 LP-42410086 ST-42389211 LP-42155296 SA-42134206 LT-41900289 SP-41878425 LT-41644669 SP-41624408 SA-41410245 LT-41390176 ST-41156605 LP-41134386 LP-40921952 SA-40900255 LP-40879648 ST-40645880 LP-40624517 LP-40411228 SA-40390515 LP-40157361 ST-40135153 LT-39900712 SP-39880576 SP-39667202 LT-39647020 SP-39624697 ST-39412626 LP-39390618 SA-39157332 LP-39136327 ST-38901923 LP-38880880 LP-38667755 SA-38647494 LP-38625540 LP-38413780 SA-38391338 LT-38157336 ST-38137297 LT-37903345 SP-37881121 SP-37668876 LT-37647350 SP-37626693 SP-37414212 LT-37392659 ST-37158110 LP-37137563 SA-36904315 LP-36881997 LP-36669962 ST-36647577 LP-36414293 ST-36393977 LT-36159353 SP-36137475 SP-35925559 LT-35904492 SP-35883305 SA-35670485 LP-35648608 ST-35414877 LP-35394659 LP-35180563 SA-35160434 LP-35138007 LP-34926734 SA-34904531 LP-34884428 LP-34670598 ST-34649962 LP-34415985 SA-34394603 SP-34181665 LT-34160893 SP-34139264 SP-33927361 LT-33905220 SP-33884804 SA-33671161 LT-33650990 ST-33417040 LP-33394715 SA-33161072 LP-33140651 LP-32927289 ST-32906359 LP-32672381 SA-32651335 LT-32417476 ST-32395570 LT-32161774 SP-32141528 SA-31927395 LT-31907329 ST-31673720 LP-31651524 LP-31439052 SA-31417419 LP-31396774 ST-31162996 LP-31141679 LP-30928325 SA-30907672 LP-30674533 ST-30652286 LT-30417819 SP-30397703 SP-30184395 LT-30164172 SP-30141861 ST-29929702 LP-29907742 SA-29674544 LP-29653472 ST-29418994 LP-29398006 LP-29184920 SA-29164697 LP-29142694 LP-28930871 SA-28908419 LP-28674526 ST-28654473 LT-28420420 SP-28398224 SP-28186020 LT-28164561 SP-28143848 SP-27931343 LT-27909732 ST-27675253 LP-27654765 SA-27421435 LP-27399086 LP-27187101 SA-27164734 LP-26931445 ST-26911081 LT-26676469 SP-26654652 LT-26421664 SP-26400407 SP-26187629 LT-26165716 ST-25932022 LT-25911823 SA-25677547 LP-25655123 LP-25443886 SA-25421709 LP-25401574 LP-25187721 ST-25167049 LP-24933133 SA-24911807 LT-24678013 SP-24656341 SP-24444556 LT-24422379 SP-24402006 SA-24188249 LT-24168088 ST-23934208 LP-23911900 SA-23678184 LP-23657727 LP-23444497 ST-23423510 LP-23189460 SA-23168458 LP-22934669 ST-22912720 LT-22678872 SP-22658640 SP-22444555 LT-22424489 SP-22190827 LT-22168653 LP-21956160 SA-21934593 LP-21913907 ST-21680105 LP-21658833 LP-21445429 SA-21424836 LP-21191697 ST-21169414 LT-20934932 SP-20914835 LT-20681319 SP-20659021 ST-20446781 LP-20424872 SA-20191754 LP-20170612 ST-19936068 LP-19915137 LP-19702086 SA-19681895 LP-19659843 LP-19447961 SA-19425503 LP-19191718 ST-19171644 LT-18937493 SP-18915330 SP-18703166 LT-18681774 SP-18661003 SP-18448469 LT-18426803 ST-18192403 LP-18171971 SA-17938546 LP-17916170 LP-17704249 SA-17681902 LP-17448588 ST-17428177 LT-17193594 SP-17171838 LT-16938825 SP-16917502 SP-16704780 LT-16682833 ST-16449162 LT-16428978 SA-16194666 LP-16172247 LP-15961033 SA-15938882 LP-15918710 LP-15704850 ST-15684142 LP-15450277 SA-15429005 LT-15195135 SP-15173423 SP-14961749 LT-14939537 SP-14919201 SA-14705337 LT-14685187 ST-14451374 LP-14429084 SA-14195294 LP-14174803 LP-13961710 ST-13940662 LP-13919061 LP-13706536 SA-13685578 LP-13451864 ST-13429873 LT-13195967 SP-13175748 SP-12961723 LT-12941652 SP-12707925 LT-12685777 SA-12451776 LP-12431046 ST-12197207 LP-12175979 LP-11962542 SA-11942009 LP-11708851 ST-11686533 LT-11452058 SP-11431977 LT-11198456 SP-11176172 ST-10963866 LP-10942012 SA-10708958 LT-10687746 ST-10453147 LP-10432275 LP-10219252 SA-10199089 LP-10176989 LP-9965050 SA-9942591 LP-9708913 ST-9688814 LT-9454564 SP-9432438 SP-9220316 LT-9198989 SP-9178156 SP-8965589 LT-8943871 ST-8709557 LP-8689178 SA-8455650 LP-8433251 LP-8221400 SA-8199075 LP-8179054 LP-7965725 ST-7945267 LT-7710724 SP-7689031 LT-7455978 ST-7434589 SP-7221940 LT-7199957 ST-6966295 LT-6946122 ST-6711791 LP-6689381 SA-6456049 LP-6435839 LP-6221987 ST-6201242 LP-5967415 SA-5946197 LT-5712265 SP-5690512 LT-5456692 SP-5436389 SA-5222430 LT-5202289 ST-4968538 LP-4946268 SA-4712407 LP-4691881 LP-4478925 ST-4457814 LP-4436272 LP-4223607 SA-4202695 LP-3969063 ST-3947030 LT-3713056 SP-3692849 SP-3478901 LT-3458820 SP-3225015 LT-3202894 SA-2968969 LP-2948190 ST-2714301 LP-2693116 LP-2479662 SA-2459188 LP-2225996 ST-2203648 LT-1969190 SP-1949123 LT-1715586 SP-1693318 ST-1480956 LP-1459161 SP-1226156 LT-1204873 ST-970232 LP-949420 LP-736415 SA-716274 LP-694130 LP-482143 SA-459686 LP-226106 ST-205977 LT28363 SP50449 SP262532 LT283796 SP304693 SP517295 LT539061 ST773284 LP793615 SA1027252 LP1049669 LP1261443 SA1283744 LP1303767 LP1517147 ST1537651 LT1772140 SA1793768 LT2026879 ST2048329 SP2260894 LT2282910 SP2516579 LT2536744 ST2771076 LP2793475 SA3026792 LP3047043 LP3260868 ST3281651 LP3515451 SA3536620 LT3770601 SP3792392 LT4026157 SP4046431 SA4260475 LT4280606 ST4514301 LP4536550 SA4770479 LP4791038 LP5003859 ST5025035 LP5046519 LP5259323 SA5280187 LP5513738 ST5535814 LT5769857 SP5790051 SP6003916 LT6024013 SP6046358 SP6257900 LT6279992 SA6513833 LP6534663 ST6768612 LP6789753 LP7003208 SA7023625 LP7045450 LP7256870 ST7279246 LT7513666 SP7533723 LT7767295 SP7789544 ST8001946 LT8023680 SP8256654 LT8278007 ST8512677 LP8533427 SA8766547 LP8788734 LP9000764 SA9023213 LP9256701 ST9276866 LT9511290 SP9533331 SP9745381 LT9766582 SP9787546 SP10000181 LT10021992 ST10256123 LP10276411 SA10510158 LP10532590 LP10744285 SA10766560 LP10786590 LP11000023 ST11020573 LT11254999 SA11276562 LP11509743 ST11531253 SP11743721 LT11765771 SP11999460 LT12019619 ST12253937 LP12276323 SA12509639 LP12529934 LP12743713 ST12764537 LP12998324 SA13019445 LT13253459 SP13275287 LT13509012 SP13529262 SA13743372 LT13763494 ST13997146 LP14019373 SA14253360 LP14273953 LP14486643 ST14507887 LP14529314 LP14742253 SA14763068 LP14996540 ST15018655 LT15252772 SP15272952 SP15486725 LT15506842 SP15529176 SP15740823 LT15762882 SA15996628 LP16017513 ST16251530 LP16272628 LP16486071 SA16506435 LP16528304 LP16739745 ST16762146 LT16996513 SA17016565 LT17250182 SP17272413 ST17484841 LT17506513 SP17739473 LT17760895 ST17995577 LP18016266 SA18249378 LP18271606 LP18483665 SA18506105 LP18739511 ST18759715 LT18994212 SP19016205 SP19228231 LT19249371 SP19270404 SP19483068 LT19504920 ST19738959 LP19759208 SA19993066 LP20015509 LP20227124 SA20249372 LP20269414 LP20482904 ST20503499 LP20737853 SA20759351 LP20992615 ST21014182 SP21226542 LT21248625 SP21482348 LT21502503 ST21736791 LP21759162 SA21992495 LP22012834 LP22226549 ST22247416 LP22481204 SA22502279 LT22736311 SP22758176 LT22991870 SP23012100 SA23226263 LT23246377 ST23479996 LT23502199 SA23736235 LP23756862 ST23990741 LP24012113 LP24225181 SA24245945 LP24479345 ST24501500 LT24735685 SP24755852 SP24969531 LT24989674 SP25011995 SP25223749 LT25245772 SA25479417 LP25500361 ST25734454 LP25755506 LP25968925 SA25989238 LP26011153 LP26222630 ST26245052 LT26479350 ST26499401 LT26733080 SP26755289 SP26967729 LT26989335 SP27222301 LT27243790 ST27478470 LP27499096 SA27732218 LP27754484 LP27966560 SA27988987 LP28222324 ST28242572 LT28477130 SP28499072 SP28711082 LT28732165 SP28753268 SP28965952 LT28987845 ST29221796 LP29242012 SA29475975 LP29498424 LP29709961 SA29732180 LP29752241 LP29965787 ST29986426 LP30220705 SA30242138 LP30475492 ST30497113 SP30709358 LT30731474 SP30751938 SP30965241 LT30985394 ST31219640 LP31241994 SA31475356 LP31495740 LP31709375 ST31730288 LP31964092 SA31985122 LP32006402 LT32219152 ST32241055 LT32474736 SA32494950 SP32709144 LT32729252 SP32962852 LT32985032 SA33219101 LP33239764 ST33473600 LP33494919 LP33708107 SA33728818 LP33962151 ST33984344 LT34218597 SP34238750 SP34452332 LT34472507 SP34494812 SP34706678 LT34728663 SA34962204 LP34983208 ST35217382 LP35238388 LP35451774 SA35472040 LP35493999 LP35705522 ST35727962 LP35962180 ST35982234 LT36215985 SP36238170 SP36450609 LT36472148 SP36492831 SP36705138 LT36726693 ST36961354 LP36981919 SA37215067 LP37237369 LP37449449 SA37471859 LP37705143 ST37725438 LT37960041 SP37981928 LT38214963 ST38236137 SP38448834 LT38470763 ST38704633 LT38724820 SA38958882 LP38981334 LP39192799 SA39214988 LP39235074 LP39448673 ST39469354 LP39703553 SA39724923 LP39958373 ST39980045 SP40192169 LT40214317 SP40234728 SP40448140 LT40468292 ST40702484 LP40724817 SA40958225 LP40978653 LP41192193 ST41213154 LP41446986 SA41467973 LP41489317 LP41701988 ST41723928 LT41957608 SA41977809 SP42192018 LT42212121 SP42445715 LT42467870 SA42701961 LP42722659 ST42956465 LP42977733 LP43191027 SA43211684 LP43444964 ST43467194 LT43701504 SP43721644 SP43935132 LT43955343 SP43977632 SP44189608 LT44211550 SA44444988 LP44466056 ST44700311 LP44721270 LP44934615 SA44954838 LP44976842 LP45188423 SA45210875 LP45445001 ST45465064 LP45698897 SP45721056 SP45933482 LT45954952 SP45975684 SP46187984 LT46209603 ST46444229 LP46464734 SA46697925 LP46720260 LP46932331 SA46954722 LP47187968 ST47208312 LT47442945 SP47464775 LT47697769 ST47719014 SP47931712 LT47953675 ST48187472 LT48207635 SA48441787 LP48464238 LP48675639 SA48697796 LP48717911 LP48931557 ST48952279 LP49186401 SA49207709 LP49441257 ST49462976 SP49674979 LT49697159 SP49717521 SP49931043 LT49951193 ST50185324 LP50207637 SA50441100 LP50461572 LP50675001 ST50696014 LP50717680 LP50929887 SA50950833 LP50972239 LP51184815 ST51206791 LT51440488 SA51460678 SP51674879 LT51694981 SP51928588 LT51950717 SP51970953 SA52184811 LP52205547 ST52439334 LP52460553 LP52673942 SA52694545 LP52927781 ST52950046";</script>
+<script>
+{
+const $=i=>document.getElementById(i), R=Math.PI/180, TAU=Math.PI*2, still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- the machine: arbors, wheels, meshes ---------- */
+const at=(o,d,a)=>[o[0]+d*Math.cos(a*R),o[1]+d*Math.sin(a*R)];
+const third=(p,q,a,b,s)=>{const dx=q[0]-p[0],dy=q[1]-p[1],d=Math.hypot(dx,dy),x=(a*a-b*b+d*d)/2/d,h=s*Math.sqrt(a*a-x*x);return[p[0]+(dx*x-dy*h)/d,p[1]+(dy*x+dx*h)/d]};
+const O=[0,0],A3=at(O,70,-90),A2=at(A3,51.5,-50),A1=at(A2,56,-150),M1=at(O,50,85),M2=at(O,53.5,200),N1=at(O,58.5,10);
+const POS={D:at(A1,58,150),A1,A2,A3,Y:O,P1:at(O,47,160),P:O,M1,I1:third(M1,M2,55.5,56.5,-1),M2,M:O,N1,I2:third(N1,O,26.5,56.5,-1),N:O};
+if(Math.hypot(...POS.I1)<50)POS.I1=third(M1,M2,55.5,56.5,1);
+// id, arbor, teeth, layer, fixed?, what it does
+const W=[
+['d','D',22,0,1,'The day wheel. One turn is one day.'],
+['a1','A1',94,0,1,'Drive train: slows days down towards years.'],['a1b','A1',23,2,1,'Drive train: slows days down towards years.'],
+['a2','A2',89,2,1,'The crank turns this one. One turn is about 16 days.'],['a2b','A2',22,1,1,'Drive train: slows days down towards years.'],
+['a3','A3',81,1,1,'Drive train: slows days down towards years.'],['a3b','A3',20,0,1,'The last pinion before the year wheel.'],
+['y','Y',120,0,1,'The year wheel. It turns once in 365.24219 days and carries the sun.'],
+['ym','Y',78,2,0,'Starts the moon train. Everything about the moon hangs on it.'],
+['yn','Y',19,1,0,'Drives two trains at once: where the moon runs fast, and where the paths cross.'],
+['p1','P1',75,1,0,'Tracks the point where the moon is closest and fastest, which takes nearly nine years to go round.'],['p1b','P1',29,3,0,'Tracks the point where the moon is closest and fastest.'],
+['p','P',65,3,0,'Turns once in 8.85 years. It tells the moon when to hurry.'],
+['m1','M1',22,2,0,'Moon train: speeds one year up into thirteen months and a bit.'],['m1b','M1',81,4,0,'Moon train. With its partner of 83 teeth, it trims the month to the right length. Add one tooth and watch the score.'],
+['i1','I1',30,4,0,'An idler. It only reverses the direction, so its tooth count makes no difference. Try it.'],
+['m2','M2',83,4,0,'Moon train. With its partner of 81 teeth, it trims the month.'],['m2b','M2',85,5,0,'Moon train: the last big step up in speed.'],
+['m','M',22,5,0,'Carries the moon. One turn is 27.32 days.'],
+['n1','N1',98,1,0,'Slows a year down towards the 18.6 years the blue arcs take to go round.'],['n1b','N1',23,6,0,'Node train: carries the blue arcs.'],
+['i2','I2',30,6,0,'An idler. It makes the blue arcs go round backwards, as they do in the sky.'],
+['n','N',83,6,0,'Carries the blue arcs. One turn is 18.6 years, backwards.']
+].map(([id,arb,t,z,fix,txt])=>({id,arb,t,t0:t,z,fix,txt,out:false,ph:0}));
+const w=Object.fromEntries(W.map(q=>[q.id,q]));
+const MESH=[['d','a1'],['a1b','a2'],['a2b','a3'],['a3b','y'],['ym','m1'],['m1b','i1'],['i1','m2'],['m2b','m'],['yn','p1'],['p1b','p'],['yn','n1'],['n1b','i2'],['i2','n']];
+const arb={};for(const k in POS)arb[k]={k,x:POS[k][0],y:POS[k][1],a:0,r:0};
+let d0=0;                                              // days since noon, 1 January 2000
+const turns=(k,d)=>arb[k].a+arb[k].r*(d-d0);
+function regear(d){                                     // hands stay where they are; speeds change
+  for(const k in arb)arb[k].a=turns(k,d);d0=d;
+  for(const k in arb)arb[k].r=0;arb.D.r=-1;
+  for(const[p,q]of MESH){const a=w[p],b=w[q];if(!a.out&&!b.out)arb[b.arb].r=-arb[a.arb].r*a.t/b.t}
+  for(const[p,q]of MESH){const a=w[p],b=w[q],A=arb[a.arb],B=arb[b.arb],f=Math.atan2(B.y-A.y,B.x-A.x)/TAU;
+    const s=a.t*(A.a+a.ph-f)-.5; b.ph=((-s/b.t)+f+.5-B.a)%1}
+}
+const S0=280.46646,L0=218.3164477,P0=83.3532465,N0=125.04452,SP=282.93735;
+const pin=(a,e)=>Math.atan2(e*Math.sin(a*R),1-e*Math.cos(a*R))/R;
+const EM=.0865,ES=.0366,PIN={moon:{pin:'moon',out:false},sun:{pin:'sun',out:false}};
+function hands(d){
+  const s=S0-360*turns('Y',d),l=L0-360*turns('M',d),p=P0-360*turns('P',d),n=N0-360*turns('N',d),an=l-p;
+  const em=PIN.moon.out?0:EM,es=PIN.sun.out?0:ES;
+  // far: how far out along its slot the moon's pin sits, where 1 is the middle
+  return{s,l,p,n,sun:s+pin(s-SP,es),moon:l+pin(an,em),far:Math.sqrt(1-2*em*Math.cos(an*R)+em*em)}}
+const half=far=>17.35+.9*(1-far)/EM;                    // half-width of the blue plate at that distance, in degrees
+const fold=x=>Math.abs((((x+90)%180)+180)%180-90);
+function find(d,dir,span=1500){                          // next time sun and moon line up near a crossing
+  const f=t=>{const h=hands(t);return(h.moon-h.sun)/180};
+  let a=d+dir*.02,fa=f(a);
+  for(let i=0;i<span;i++){const b=a+dir,fb=f(b);
+    if(Math.floor(fa)!==Math.floor(fb)){const k=Math.max(Math.floor(fa),Math.floor(fb));let x=a,y=b,up=fa<fb;
+      for(let j=0;j<32;j++){const m=(x+y)/2;(f(m)<k)===up?x=m:y=m}
+      const h=hands(x);if(fold(h.moon-h.n)<half(h.far))return{t:x,S:((k%2)+2)%2===0}}
+    a=b;fa=fb}
+  return null}
+const DT=d=>d<0?Math.max(0,(-3+(d/365.25+100)*.65))/86400:(64+d/365.25*.2)/86400;
+const REALS=REAL.split(' ').map(q=>({S:q[0]==='S',k:q[1],u:+q.slice(2)/1440}));
+const real=(e,lim=1)=>{const u=e.t-DT(e.t);let b=null;for(const q of REALS)if(q.S===e.S&&Math.abs(q.u-u)<lim&&(!b||Math.abs(q.u-u)<Math.abs(b.u-u)))b=q;return b};
+const J=Date.UTC(2000,0,1,12),toDate=d=>new Date(J+(d-DT(d))*864e5),fromMs=m=>{const u=(m-J)/864e5;return u+DT(u)};
+const LO=fromMs(Date.UTC(1900,0,1)),HI=fromMs(Date.UTC(2101,0,1));
+const fd=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}),ft=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'UTC'});
+function score(d,yrs=20){let a=d;const end=Math.min(d+yrs*365.25,HI),got=new Set,off=[];let calls=0;
+  for(;;){const e=find(a,1);if(!e||e.t>end)break;calls++;const r=real(e);if(r){got.add(r);off.push(Math.abs(e.t-DT(e.t)-r.u)*1440)}a=e.t}off.sort((a,b)=>a-b);
+  const u=d-DT(d),all=REALS.filter(q=>q.u>u&&q.u<end-DT(end));return{n:all.length,hit:all.filter(q=>got.has(q)).length,calls,mid:off[off.length>>1]||0}}
+regear(0);
+window.engine={find,hands,score,real,regear,w,LO,HI,fromMs,arb,W,MESH,PIN};
+
+/* ---------- drawing ---------- */
+const stage=$('stage'),T=window.THREE;
+let day=fromMs(Date.now()),vel=still?0:14,trip=null,sel=null,nxt=null,from=NaN,flash=0,sound=null,boom=0,boomTo=0,draw=()=>{};
+if(!T)$('wait').textContent='The 3D library didn’t load. The buttons below still work.';
+else try{
+const ren=new T.WebGLRenderer({antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=1.05;
+const sc=new T.Scene,cam=new T.PerspectiveCamera(26,1,50,3000),root=new T.Group;sc.add(root);
+{const e=new T.Scene,b=(x,y,z,s,c,i)=>{const m=new T.Mesh(new T.BoxGeometry(...s),new T.MeshBasicMaterial({color:new T.Color(c).multiplyScalar(i)}));m.position.set(x,y,z);e.add(m)};
+ e.background=new T.Color('#2b1012');b(-6,7,5,[7,1,7],'#fff2dc',9);b(8,2,4,[.6,7,5],'#ffd9b0',5);b(0,-7,5,[9,.5,5],'#7a2030',2);b(-8,-1,2,[.5,6,3],'#cfdcff',3);b(1,3,10,[3,3,.3],'#ffffff',3);
+ sc.environment=new T.PMREMGenerator(ren).fromScene(e,.03).texture}
+const key=new T.DirectionalLight('#fff0d8',1.6);key.position.set(-150,220,320);sc.add(key);
+const metal=(c,r=.32)=>new T.MeshStandardMaterial({color:c,metalness:1,roughness:r});
+const tones=['#c99a45','#d9ae58','#b98538','#e0b765'],steel=metal('#aab0b8',.25),dark=metal('#5b2a22',.5);
+function gear(t,mod){
+  const s=new T.Shape,p=TAU/t,r0=t/2-1.15,r1=t/2+.85;
+  for(let i=0;i<t;i++)[[-.29,r0],[-.13,r1],[.13,r1],[.29,r0]].forEach(([a,r],j)=>{const g=(i+a)*p,x=r*Math.cos(g),y=r*Math.sin(g);i+j?s.lineTo(x,y):s.moveTo(x,y)});
+  s.closePath();
+  if(t>40){const n=t>70?6:5,ri=t>70?9:7.5,ro=r0-4.2,g=1.7;for(let k=0;k<n;k++){const a=k*TAU/n,b=a+TAU/n,h=new T.Path,i0=Math.asin(g/ri),o0=Math.asin(g/ro);
+    h.absarc(0,0,ro,a+o0,b-o0,false);h.absarc(0,0,ri,b-i0,a+i0,true);h.closePath();s.holes.push(h)}}
+  const G=new T.ExtrudeGeometry(s,{depth:2.2,bevelEnabled:true,bevelThickness:.3,bevelSize:.22,bevelSegments:1,curveSegments:10});G.scale(mod,mod,1);return G}
+const STEP=5.2,Z=z=>z*STEP*(1+boom*3.2);
+W.forEach((q,i)=>{q.mat=metal(tones[i%4],.28+.05*(i%3));q.mesh=new T.Mesh(gear(q.t,1),q.mat);q.mesh.userData.q=q;q.lift=0;root.add(q.mesh);
+  const c=new T.Mesh(new T.CylinderGeometry(3.6,3.6,3.6,24),q.mat);c.rotation.x=Math.PI/2;c.position.z=1.3;q.mesh.add(c)});
+const recut=q=>{q.mesh.geometry.dispose();q.mesh.geometry=gear(q.t,q.t0/q.t)};
+// back plate
+{const s=new T.Shape,[bx,by]=[-2,-122],r=113,q=85,d=Math.hypot(bx,by),b=Math.atan2(by,bx),g=Math.acos((r-q)/d);
+ s.absarc(0,0,r,b+g,b-g+TAU,false);s.absarc(bx,by,q,b-g,b+g,false);
+ const m=new T.Mesh(new T.ExtrudeGeometry(s,{depth:3,bevelEnabled:true,bevelSize:1,bevelThickness:.8,bevelSegments:2,curveSegments:90}),dark);m.position.z=-9;root.add(m)}
+const zr={D:[0,1],A1:[0,2],A2:[1,9],A3:[0,1],Y:[0,10],P1:[1,3],M1:[2,4],I1:[4,4],M2:[4,5],N1:[1,6],I2:[6,6]};
+const rods=Object.entries(zr).map(([k,[,b]])=>{const m=new T.Mesh(new T.CylinderGeometry(1.7,1.7,1,16),steel);m.rotation.x=Math.PI/2;m.position.set(arb[k].x,arb[k].y,0);root.add(m);return{m,b}});
+// dial
+let inked=0;const ang=l=>90-(l-280),front=new T.Group;root.add(front);
+{const c=document.createElement('canvas');c.width=c.height=1536;const g=c.getContext('2d'),C=768,U=C/100;
+ const tx=new T.CanvasTexture(c);const ink=()=>{g.setTransform(1,0,0,1,0,0);g.fillStyle='#e8e6e1';g.fillRect(0,0,1536,1536);g.translate(C,C);g.strokeStyle=g.fillStyle='#1d1716';
+ const pol=(r,a)=>[r*U*Math.cos(a*R),-r*U*Math.sin(a*R)],ln=(a,r1,r2,lw)=>{g.lineWidth=lw;g.beginPath();g.moveTo(...pol(r1,a));g.lineTo(...pol(r2,a));g.stroke()},ci=(r,lw)=>{g.lineWidth=lw;g.beginPath();g.arc(0,0,r*U,0,TAU);g.stroke()};
+ const sunOn=(m,d)=>hands(fromMs(Date.UTC(2027,m,d))).sun;
+ ci(98,4);ci(83,2);ci(78,2);
+ for(let m=0;m<12;m++){const n=new Date(Date.UTC(2027,m+1,0)).getUTCDate();for(let d=1;d<=n;d++)ln(ang(sunOn(m,d)),78,d===1?98:d%5?80.5:83,d===1?4:2);
+  const name=['January','February','March','April','May','June','July','August','September','October','November','December'][m],mid=ang(sunOn(m,15.5)),low=Math.sin(mid*R)<-.1;
+  g.font='700 66px "Old Standard TT",Georgia,serif';g.textAlign='center';g.textBaseline='middle';
+  const ws=[...name].map(q=>g.measureText(q).width+3),tot=ws.reduce((a,b)=>a+b),r=90.4;let x=-tot/2;
+  [...name].forEach((q,i)=>{const o=(x+ws[i]/2)/(r*U)/R,a=low?mid+o:mid-o;x+=ws[i];g.save();g.translate(...pol(r,a));g.rotate(low?(-90-a)*R:(90-a)*R);g.fillText(q,0,0);g.restore()})}
+ tx.needsUpdate=true;inked++};ink();document.fonts?.load('700 40px "Old Standard TT"').then(ink).catch(()=>{});
+ tx.colorSpace=T.SRGBColorSpace;tx.anisotropy=8;
+ const s=new T.Shape;s.absarc(0,0,100,0,TAU);const h=new T.Path;h.absarc(0,0,76,0,TAU);s.holes.push(h);
+ const G=new T.ShapeGeometry(s,128),p=G.attributes.position,u=G.attributes.uv;for(let i=0;i<p.count;i++)u.setXY(i,p.getX(i)/200+.5,p.getY(i)/200+.5);
+ const face=new T.Mesh(G,new T.MeshStandardMaterial({map:tx,metalness:.15,roughness:.5}));face.position.z=2.05;front.add(face);
+ const body=new T.Mesh(new T.ExtrudeGeometry(s,{depth:1.2,bevelEnabled:true,bevelSize:1,bevelThickness:.4,curveSegments:96}),metal('#d9ae58',.25));front.add(body)}
+const arcs=new T.Group;front.add(arcs);
+const blue=new T.MeshStandardMaterial({color:'#1f3fae',metalness:.35,roughness:.3,emissive:'#0d1f66'});
+const RM=64,RS=64;
+for(const o of[0,180]){const s=new T.Shape,P=(r,k)=>[r*Math.cos((o+k*half(r/RM))*R),r*Math.sin((o+k*half(r/RM))*R)];
+ const a=half(74/RM),b=half(55/RM);s.moveTo(...P(74,-1));s.absarc(0,0,74,(o-a)*R,(o+a)*R,false);s.lineTo(...P(55,1));s.absarc(0,0,55,(o+b)*R,(o-b)*R,true);s.closePath();
+ arcs.add(new T.Mesh(new T.ExtrudeGeometry(s,{depth:1,bevelSize:.3,bevelThickness:.2,bevelSegments:1,curveSegments:30}),blue));
+ const l=new T.Mesh(new T.BoxGeometry(55,1.6,.8),blue);l.position.set(27.5*Math.cos(o*R),0,.4);arcs.add(l)}
+const cyl=(r,h,m,z=0)=>{const c=new T.Mesh(new T.CylinderGeometry(r,r,h,40),m);c.rotation.x=Math.PI/2;c.position.z=z;return c},gold=metal('#d9ae58',.25);
+// a slotted hand on the true centre, an arm on an off-centre axle, and a pin joining them
+function linkage(key,rad,z,wide){
+ const P=PIN[key],m=metal(key==='moon'?'#3f63d8':'#c22a3e',.3),g=new T.Group;P.mat=m;P.kick=1;g.position.z=z;front.add(g);
+ const slot=new T.Group;g.add(slot);for(const y of[-1,1]){const b=new T.Mesh(new T.BoxGeometry(rad+9,.8,.9),steel);b.position.set((rad+9)/2,y*wide,0);slot.add(b)}
+ const cap=new T.Mesh(new T.BoxGeometry(1,wide*2+.8,.9),steel);cap.position.x=rad+9;slot.add(cap);
+ const disc=cyl(wide*1.5+3.2,1.1,m,-1.5);disc.userData.q=P;g.add(disc);
+ const arm=new T.Group;arm.position.z=-1.3;g.add(arm);const b=new T.Mesh(new T.BoxGeometry(rad,1.1,.7),gold);b.position.x=rad/2;arm.add(b);
+ const pin=cyl(1.25,5,m,1.6);pin.position.x=rad;arm.add(pin);arm.add(cyl(1.5,2.4,steel,.5));
+ P.tap=[disc,pin];pin.userData.q=P;return{g,slot,disc,arm,set(mean,apex,e,out){P.kick+=((P.out?0:1)-P.kick)*.15;if(still)P.kick=P.out?0:1;const x=-e*rad*Math.cos(apex),y=-e*rad*Math.sin(apex),k=P.out?0:1;
+  disc.position.x=arm.position.x=x*k;disc.position.y=arm.position.y=y*k;arm.rotation.z=mean;slot.rotation.z=out;m.emissive.set(sel===P?'#5b7dff':'#000000');m.emissiveIntensity=.7}}}
+const sunL=linkage('sun',RS,8.4,2.2),moonL=linkage('moon',RM,4.2,2.2);
+const sunM=metal('#ffc941',.2);sunM.emissive.set('#a85a00');
+const sunH=new T.Group;front.add(sunH);
+{const m=new T.Mesh(new T.CylinderGeometry(7,7,1.6,40),sunM);m.rotation.x=Math.PI/2;sunH.add(m);
+ for(let i=0;i<12;i++){const c=new T.Mesh(new T.ConeGeometry(1.5,4.4,4),sunM),a=i*TAU/12;c.position.set(9*Math.cos(a),9*Math.sin(a),0);c.rotation.z=a-Math.PI/2;sunH.add(c)}}
+const ball=new T.Group;front.add(ball);
+for(const[c,o]of[['#f4f2ee',0],['#17141c',Math.PI]]){const m=new T.Mesh(new T.SphereGeometry(5,28,20,-Math.PI/2+0,Math.PI),new T.MeshStandardMaterial({color:c,roughness:.6,metalness:.1}));m.rotation.y=o+Math.PI;ball.add(m)}
+{const m=new T.Mesh(new T.CylinderGeometry(3.4,3.4,5,28),metal('#d9ae58',.25));m.rotation.x=Math.PI/2;m.position.z=-1;front.add(m)}
+front.add(cyl(1.5,14,steel,6));
+// crank
+const crank=new T.Group;root.add(crank);
+{const m=new T.Mesh(new T.BoxGeometry(30,5,2.2),metal('#d9ae58',.25));m.position.x=13;crank.add(m);
+ const h=new T.Mesh(new T.CylinderGeometry(1.4,1.4,8,16),steel);h.rotation.x=Math.PI/2;h.position.set(26,0,4);crank.add(h);
+ const k=new T.Mesh(new T.SphereGeometry(5.6,28,20),new T.MeshStandardMaterial({color:'#b3122e',roughness:.22,metalness:.05}));k.position.set(26,0,10);crank.add(k);
+ const c=new T.Mesh(new T.CylinderGeometry(4.6,4.6,3.4,28),metal('#d9ae58',.25));c.rotation.x=Math.PI/2;crank.add(c)}
+stage.append(ren.domElement);$('wait').remove();
+const cv=ren.domElement;let yaw=-.22,pit=-.2,zoom=1,W0=1,H0=1;
+const ro=new ResizeObserver(()=>{W0=stage.clientWidth;H0=stage.clientHeight;ren.setSize(W0,H0,false);cam.aspect=W0/H0;cam.updateProjectionMatrix()});ro.observe(stage);
+let sig='',idle=0,near=0;const cen=new T.Vector3(0,-46,0);
+draw=dt=>{
+  boom+=(boomTo-boom)*(still?1:Math.min(1,dt*6));
+  for(const q of W){q.lift+=((q.out?1:0)-q.lift)*(still?1:Math.min(1,dt*5));const a=arb[q.arb],m=q.mesh;m.position.set(a.x,a.y,Z(q.z)+q.lift*46);m.rotation.z=((turns(q.arb,day)+q.ph)%1)*TAU;
+    q.mat.transparent=q.lift>.02;q.mat.opacity=1-.8*q.lift;q.mat.emissive.set(q===sel?'#2a5cff':'#000000');q.mat.emissiveIntensity=.55}
+  const top=Z(7.2);for(const{m,b}of rods){const h=(b>=9?top+(b===9?9:4):Z(b)+4)+6;m.scale.y=h;m.position.z=h/2-6}
+  front.position.z=top;crank.position.set(arb.A2.x,arb.A2.y,top+9);crank.rotation.z=(turns('A2',day)%1)*TAU;
+  const h=hands(day);const A=l=>ang(l)*R,far=PIN.sun.out?1:Math.sqrt(1-2*ES*Math.cos((h.s-SP)*R)+ES*ES);
+  moonL.set(A(h.l),A(h.p),EM,A(h.moon));sunL.set(A(h.s),A(SP),ES,A(h.sun));arcs.rotation.z=A(h.n);arcs.position.z=1.2;
+  sunH.position.set(RS*far*Math.cos(A(h.sun)),RS*far*Math.sin(A(h.sun)),11.2);ball.position.set(RM*h.far*Math.cos(A(h.moon)),RM*h.far*Math.sin(A(h.moon)),16);ball.rotation.z=A(h.sun);
+  flash=Math.max(0,flash-dt*.6);sunM.emissiveIntensity=1+flash*4;blue.emissiveIntensity=1+flash*5;
+  const D=Math.max(345/(2*Math.tan(13*R)),262/(2*Math.tan(13*R)*cam.aspect))/zoom*(1+boom*.28);near+=((sel?.pin?1:0)-near)*(still?1:Math.min(1,dt*4));const DD=D*(1-.62*near);cen.y=-46*(1-near);cen.z=top/2+near*top/2;
+  const yw=yaw-boom*.6;cam.position.set(cen.x+DD*Math.sin(yw)*Math.cos(pit),cen.y+DD*Math.sin(pit),cen.z+DD*Math.cos(yw)*Math.cos(pit));cam.lookAt(cen);const g=[day.toFixed(5),yaw,pit,zoom,boom.toFixed(3),W0,H0,sel?.id||sel?.pin,near.toFixed(3),PIN.moon.kick.toFixed(3),PIN.sun.kick.toFixed(3),flash.toFixed(2),inked,...W.map(q=>q.lift.toFixed(2)+q.t)].join();if(g!==sig){sig=g;idle=0}if(idle++<3)ren.render(sc,cam)};
+/* pointers: crank, turn the view, tap a wheel, pinch */
+const ray=new T.Raycaster,v2=new T.Vector2,pts=new Map;let mode=null,last=0,moved=0,pinch=0,lt=0;
+const aim=e=>{const b=cv.getBoundingClientRect();v2.set((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2);ray.setFromCamera(v2,cam)};
+const scr=(x,y,z)=>{const b=cv.getBoundingClientRect(),p=new T.Vector3(x,y,z).project(cam);return[b.left+(p.x+1)/2*b.width,b.top+(1-p.y)/2*b.height]};
+const onCrank=e=>{const k=new T.Vector3(26,0,10).applyMatrix4(crank.matrixWorld),p=scr(k.x,k.y,k.z);return Math.hypot(p[0]-e.clientX,p[1]-e.clientY)<34};
+const cang=e=>{const p=scr(crank.position.x,crank.position.y,crank.position.z);return Math.atan2(p[1]-e.clientY,e.clientX-p[0])};
+cv.addEventListener('touchstart',e=>{if(e.touches.length>1||onCrank(e.touches[0]))e.preventDefault()},{passive:false});
+cv.addEventListener('pointerdown',e=>{pts.set(e.pointerId,e);cv.setPointerCapture(e.pointerId);moved=0;if(pts.size===2){mode='pinch';const[a,b]=[...pts.values()];pinch=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);return}
+  if(onCrank(e)){mode='crank';last=cang(e);lt=e.timeStamp;vel=0;trip=null}else mode='view'});
+cv.addEventListener('pointermove',e=>{const o=pts.get(e.pointerId);if(!o){cv.style.cursor=onCrank(e)?'pointer':'grab';return}
+  const dx=e.clientX-o.clientX,dy=e.clientY-o.clientY;moved+=Math.abs(dx)+Math.abs(dy);pts.set(e.pointerId,e);
+  if(mode==='pinch'&&pts.size===2){const[a,b]=[...pts.values()],n=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);zoom=Math.min(4,Math.max(.7,zoom*n/pinch));pinch=n}
+  else if(mode==='crank'){const a=cang(e);let q=a-last;q-=TAU*Math.round(q/TAU);last=a;const dd=q/TAU/arb.A2.r;day+=dd;const s=Math.max(8,e.timeStamp-lt)/1000;lt=e.timeStamp;vel=vel*.6+.4*dd/s;tick(dd)}
+  else if(mode==='view'){yaw=Math.max(-1.2,Math.min(1.2,yaw-dx*.006));pit=Math.max(-1.1,Math.min(.9,pit+dy*.006))}});
+const up=e=>{if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);
+  if(mode==='view'&&e.type==='pointerup'&&moved<7){aim(e);const h=ray.intersectObjects([...W.map(q=>q.mesh),...PIN.moon.tap,...PIN.sun.tap],false)[0];sel=h?h.object.userData.q:null;part()}
+  if(mode==='crank'&&e.timeStamp-lt>90)vel=0;if(!pts.size)mode=null};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{if(e.ctrlKey){e.preventDefault();zoom=Math.min(4,Math.max(.7,zoom*Math.exp(-e.deltaY*.01)))}},{passive:false});
+window.engine.recut=recut;window.engine.held=()=>mode==='crank';window.engine.knob=()=>{const k=new T.Vector3(26,0,10).applyMatrix4(crank.matrixWorld);return[scr(k.x,k.y,k.z),scr(crank.position.x,crank.position.y,crank.position.z)]};window.engine.spot=(q,o=0)=>{const a=arb[q.arb];return scr(a.x+o,a.y,q.mesh.position.z+2)};
+}catch(err){console.error(err);const m=$('wait');if(m)m.textContent='This browser can’t draw the 3D machine. The buttons still work.'}
+
+/* ---------- desk ---------- */
+let acc=0;
+function tick(dd){if(!sound)return;acc+=Math.abs(dd)*1.2;if(acc>=1){acc=0;const c=sound,o=c.createOscillator(),g=c.createGain();o.type='square';o.frequency.value=1900+Math.random()*500;g.gain.setValueAtTime(.025,c.currentTime);g.gain.exponentialRampToValueAtTime(1e-4,c.currentTime+.025);o.connect(g).connect(c.destination);o.start();o.stop(c.currentTime+.03)}}
+function bell(S){flash=1;if(!sound)return;const c=sound,f=S?392:262;[1,2,2.4,3,4.5].forEach((k,i)=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=f*k;g.gain.setValueAtTime(.14/(i+1),c.currentTime);g.gain.exponentialRampToValueAtTime(1e-4,c.currentTime+3.2/(i*.6+1));o.connect(g).connect(c.destination);o.start();o.stop(c.currentTime+3.3)})}
+const kind={ST:'total',SA:'annular',SP:'partial',LT:'total',LP:'partial',LN:'penumbral, very faint'};
+function describe(e){
+  const u=toDate(e.t),name=e.S?'Solar eclipse':'Lunar eclipse';let r='';
+  if(e.t<LO||e.t>HI)r='Outside 1900 to 2100, so not checked against the real sky here.';
+  else{const q=real(e);if(q){const m=Math.round(Math.abs((e.t-DT(e.t)-q.u)*1440));r=`Real one: ${ft.format(new Date(J+q.u*864e5))} UTC, ${kind[(q.S?'S':'L')+q.k]}. ${m===0?'The machine is right to the minute.':`The machine is ${m<100?`${m} minute${m===1?'':'s'}`:`about ${Math.round(m/60)} hours`} out.`}`}
+    else r='Nothing happens in the real sky that day. The machine is wrong.'}
+  return[name,`${fd.format(u)}, ${ft.format(u)} UTC`,r]}
+let here=null,shown='';
+function says(){const e=here||nxt;let h;if(story&&Math.abs(day-story.t)>.6)story=null;if(story){h=tale();if(h!==shown){$('says').innerHTML=shown=h;const n=story.n;$('see').onclick=()=>travel(n.t,n)}return}if(!e)h=`<b>No eclipse in sight</b><p class="soft">${arb.M.r?'The machine finds none in the next four years.':'The moon has stopped, so nothing can line up.'}</p>`;
+  else{const[a,b,c]=describe(e);h=`<b>${here?a+' now':'Next: '+a.toLowerCase()}</b><p>${b}</p><p class="soft">${c}</p>`}if(h!==shown)$('says').innerHTML=shown=h}
+function part(){const p=$('part');if(!sel){p.innerHTML='<b>Tap any wheel</b><p class="soft">See what it does, pull it out, or change its teeth. Drag the red knob to turn the crank, and flick it to let it spin.</p><div class="row"><button id="pm">Show the moon’s pin</button><button id="ps">Show the sun’s pin</button></div>'+tidy();return bind()}
+  if(sel.pin){const m=sel.pin==='moon';p.innerHTML=`<b>The ${sel.pin}’s pin${sel.out?', centred':''}</b><p class="soft">${m?'The moon speeds up when it’s close to us and slows down when it’s far. Wheels can’t do that. So the gold arm turns steadily about the blue disc, which is off-centre, and its pin pushes the slotted hand along, now quicker, now slower.':'The sun seems to hurry a little in January and dawdle in July. The gold arm turns steadily about the red disc, which is slightly off-centre, and its pin pushes the slotted hand.'}</p><p id="lead"></p><div class="row"><button id="pull">${sel.out?'Put it back off-centre':'Centre it'}</button><button id="done">Back to the whole machine</button></div>`+tidy();return bind()}
+  const q=sel,ch=q.t-q.t0;p.innerHTML=`<b>${q.t} teeth${q.out?', pulled out':ch?`, ${Math.abs(ch)} too ${ch>0?'many':'few'}`:''}</b><p class="soft">${q.txt}</p>`+(q.fix?'<p class="soft">Part of the drive, so it’s bolted down in this version.</p>':`<div class="row"><button id="pull">${q.out?'Put it back':'Pull it out'}</button><button id="less" ${q.out||ch<=-4?'disabled':''}>One tooth fewer</button><button id="more" ${q.out||ch>=4?'disabled':''}>One tooth more</button></div>`)+tidy();bind()}
+let worn=false;
+const tidy=()=>worn?'<p style="margin-top:10px"><button id="fix">Repair and reset the hands</button></p>':'';
+function change(){worn=W.some(q=>q.out||q.t!==q.t0)||PIN.moon.out||PIN.sun.out||worn&&!sel?.pin;story=null;regear(day);from=NaN;here=null;part();rate()}
+function bind(){const on=(i,f)=>{if($(i))$(i).onclick=f};on('pull',()=>{sel.out=!sel.out;change()});on('pm',()=>{sel=PIN.moon;part()});on('ps',()=>{sel=PIN.sun;part()});on('done',()=>{sel=null;part()});
+  const cut=k=>()=>{sel.t+=k;engine.recut?.(sel);change()};on('less',cut(-1));on('more',cut(1));
+  on('fix',()=>{PIN.moon.out=PIN.sun.out=false;for(const q of W){q.out=false;if(q.t!==q.t0){q.t=q.t0;engine.recut?.(q)}}for(const k in arb){arb[k].a=0;arb[k].r=0}d0=0;regear(0);worn=false;from=NaN;here=null;part();rate()})}
+let rated=NaN;
+function rate(){rated=day;const el=$('score');if(day<LO||day>HI-3700){el.textContent='Move to a date between 1900 and 2090 to see how it scores.';$('fill').style.width=0;return}
+  const s=score(day);el.innerHTML=`Over the next 20 years it gets <b>${s.hit} of ${s.n}</b> eclipses on the right day${s.calls>s.hit?`, with ${s.calls-s.hit} false alarm${s.calls-s.hit>1?'s':''}`:''}${s.hit?`, typically ${s.mid<100?Math.round(s.mid)+' minutes':(s.mid/60).toFixed(1)+' hours'} out`:''}.`;$('fill').style.width=s.hit/s.n*100+'%'}
+const travel=(t,e,then)=>{vel=0;here=null;story=null;if(still){day=t;arrive(e,then)}else trip={a:day,b:t,s:performance.now(),n:Math.min(6000,1500+Math.abs(t-day)*9),e,then}};
+const arrive=(e,then)=>{trip=null;from=NaN;then?.();if(e){here=e;bell(e.S)}rate()};
+$('next').onclick=()=>{const e=find(day,1);if(e)travel(e.t,e)};$('prev').onclick=()=>{const e=find(day,-1);if(e)travel(e.t,e)};
+$('today').onclick=()=>travel(fromMs(Date.now()));
+let story=null;
+const gap=n=>{n=Math.round(Math.abs(n));return n===0?'that very day':n===1?'one day':`${n} days`};
+$('ask').onsubmit=e=>{e.preventDefault();const v=$('when').valueAsNumber;
+  if(isNaN(v)||v<Date.UTC(1900,0,1)||v>Date.UTC(2100,11,31)){$('hint').textContent='Choose a date from 1900 to 2100.';$('when').focus();return}
+  $('hint').textContent='';if(sel){sel=null;part()}const t=fromMs(v+432e5);travel(t,null,()=>{const a=find(t,-1),b=find(t,1),n=!a?b:!b?a:t-a.t<b.t-t?a:b;if(!n)return;story={t,v,n};shown=''});
+  if(innerWidth<800)stage.scrollIntoView({behavior:still?'auto':'smooth',block:'start'})};
+function tale(){const{v,n}=story,u=toDate(n.t),day0=Math.floor(u/864e5)*864e5,k=(day0-v)/864e5,q=real(n),nm=(n.S?'solar':'lunar')+' eclipse';
+  let h=`<b>Your day</b><p>The nearest eclipse the machine finds is a ${nm} `+(k?`${gap(k)} ${k<0?'earlier':'later'}, on ${fd.format(u)}`:'that very day')+'.</p>';
+  if(q){let back='';const now=Date.now();for(let j=1;j<14;j++){const uu=q.u+j*6585.3213,z=REALS.find(x=>x.S===q.S&&Math.abs(x.u-uu)<1);if(!z)break;if(J+z.u*864e5>now){back=`<p class="soft">Eclipses run in families, about 18 years apart. This one’s family is next due on ${fd.format(new Date(J+z.u*864e5))}.</p>`;break}}
+    h+=`<p class="soft">It really happened${J+q.u*864e5>now?', or will':''}: ${kind[(q.S?'S':'L')+q.k]}, at ${ft.format(new Date(J+q.u*864e5))} UTC.</p>`+back}
+  else h+=`<p class="soft">${n.t<LO||n.t>HI?'That’s outside the years I can check.':'The real sky disagrees. The machine is wrong.'}</p>`;
+  return h+'<p><button class="main" id="see">Take me to it</button></p>'}
+$('ex').oninput=e=>boomTo=e.target.value/100;
+$('snd').onclick=e=>{if(sound){sound.close();sound=null}else sound=new(window.AudioContext||webkitAudioContext);e.target.textContent=sound?'Sound on':'Sound off';e.target.setAttribute('aria-pressed',!!sound)};
+let was=performance.now(),lastDay=day;
+function frame(now){const dt=Math.min(.05,(now-was)/1000);was=now;
+  if(trip){const k=Math.min(1,(now-trip.s)/trip.n),q=k<.5?4*k**3:1-((2-2*k)**3)/2,o=day;day=trip.a+(trip.b-trip.a)*q;tick(day-o);if(k===1)arrive(trip.e,trip.then)}
+  else if(!engine.held?.()){if(Math.abs(vel)>.05){day+=vel*dt;tick(vel*dt);vel*=Math.exp(-dt*.75)}else if(vel){vel=0}}
+  if(here&&Math.abs(day-here.t)>.6)here=null;
+  if(!trip&&(isNaN(from)||day<from||(nxt&&day>=nxt.t))){if(nxt&&day>=nxt.t&&lastDay<nxt.t&&!isNaN(from)){bell(nxt.S);here=nxt}nxt=find(day,1);from=day}
+  if(!trip&&!vel&&Math.abs(day-rated)>200)rate();
+  $('date').textContent=fd.format(toDate(day));if(!trip)says();if(sel?.pin&&$('lead')){const h=hands(day),x=sel.pin==='moon'?h.moon-h.l:h.sun-h.s,o=Math.abs(x).toFixed(1);const t=o==='0.0'?'Right now the hand is where steady wheels would put it.':`Right now the pin holds the ${sel.pin} ${o}° ${x>0?'ahead of':'behind'} where steady wheels would put it.`;if($('lead').textContent!==t)$('lead').textContent=t}lastDay=day;draw(dt);requestAnimationFrame(frame)}
+part();rate();requestAnimationFrame(frame);
+}
+</script></body></html>
